@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Petualangan Hutan: Kejaran Misterius</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Quicksand:wght@400;700&display=swap');
+
+        :root {
+            --jungle-green: #2d5a27;
+            --path-brown: #8b4513;
+        }
+
+        body {
+            font-family: 'Quicksand', sans-serif;
+            background-color: #1a2e1a;
+            margin: 0;
+            overflow: hidden;
+            color: white;
+            user-select: none;
+        }
+
+        .pixel-font {
+            font-family: 'Press+Start+2P', cursive;
+        }
+
+        /* Game Container */
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            max-width: 600px;
+            margin: 0 auto;
+            background: linear-gradient(to bottom, #4facfe 0%, #00f2fe 100%);
+            overflow: hidden;
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
+        }
+
+        /* Jungle Background Layers */
+        .layer {
+            position: absolute;
+            bottom: 0;
+            width: 200%;
+            height: 100%;
+            background-repeat: repeat-x;
+            background-position: bottom;
+            transition: transform 0.1s linear;
+        }
+
+        .sky { background: linear-gradient(to bottom, #1e3c72, #2a5298); height: 100%; width: 100%; }
+        
+        /* Forest Floor */
+        .ground {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 150px;
+            background: #3d2b1f;
+            border-top: 8px solid #2d5a27;
+            z-index: 10;
+        }
+
+        /* Character & Enemy */
+        .sprite {
+            position: absolute;
+            bottom: 150px;
+            width: 60px;
+            height: 80px;
+            z-index: 20;
+            transition: transform 0.2s;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .player { left: 100px; }
+        .enemy { left: -80px; filter: grayscale(1) brightness(0.5); }
+
+        .player-head { width: 30px; height: 30px; background: #ffdbac; border-radius: 50%; }
+        .player-body { width: 35px; height: 40px; background: #2b6cb0; border-radius: 5px; margin-top: -5px; }
+        
+        .enemy-head { width: 40px; height: 40px; background: #1a1a1a; border-radius: 50%; border: 2px solid red; }
+        .enemy-body { width: 45px; height: 50px; background: #333; clip-path: polygon(50% 0%, 100% 100%, 0% 100%); }
+
+        /* Obstacles */
+        .obstacle {
+            position: absolute;
+            bottom: 150px;
+            width: 50px;
+            height: 50px;
+            z-index: 15;
+            display: flex;
+            justify-content: center;
+            align-items: flex-end;
+        }
+
+        /* Animations */
+        @keyframes jump {
+            0%, 100% { bottom: 150px; }
+            50% { bottom: 280px; }
+        }
+        .jumping { animation: jump 0.6s ease-out; }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+        .shaking { animation: shake 0.2s infinite; }
+
+        /* UI Overlays */
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(0,0,0,0.8);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            text-align: center;
+            padding: 20px;
+        }
+
+        .distance-bar {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80%;
+            height: 12px;
+            background: #444;
+            border-radius: 10px;
+            overflow: hidden;
+            z-index: 50;
+        }
+        .distance-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #f56565, #48bb78);
+            width: 0%;
+            transition: width 0.3s;
+        }
+
+        .action-btn {
+            touch-action: manipulation;
+            transition: all 0.1s;
+        }
+        .action-btn:active { transform: scale(0.9); }
+
+        .flash-red { background: rgba(255, 0, 0, 0.3) !important; }
+        .flash-green { background: rgba(0, 255, 0, 0.2) !important; }
+
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <!-- UI Stats -->
+    <div class="absolute top-10 left-4 z-50 flex flex-col gap-1">
+        <div class="pixel-font text-xs">SKOR: <span id="score-val">0</span></div>
+        <div class="pixel-font text-xs">NYAWA: <span id="lives-val">❤️❤️❤️</span></div>
+    </div>
+
+    <div class="distance-bar">
+        <div id="distance-fill" class="distance-fill"></div>
+        <div class="absolute inset-0 flex justify-between items-center px-2 text-[8px] pixel-font">
+            <span>START</span>
+            <span>LEVEL <span id="level-val">1</span></span>
+            <span>FINISH</span>
+        </div>
+    </div>
+
+    <!-- Feedback Layer -->
+    <div id="feedback-overlay" class="absolute inset-0 pointer-events-none transition-all duration-300"></div>
+
+    <!-- Background Layers -->
+    <div class="sky"></div>
+    <div id="bg-trees" class="layer opacity-40 text-6xl flex items-end pb-32">🌲 🌲 🌲 🌲 🌲 🌲 🌲 🌲</div>
+    <div class="ground"></div>
+
+    <!-- Sprites -->
+    <div id="enemy" class="sprite enemy">
+        <div class="enemy-head"></div>
+        <div class="enemy-body"></div>
+        <div class="text-[10px] text-red-500 font-bold mt-1">MENGEJAR...</div>
+    </div>
+
+    <div id="player" class="sprite player">
+        <div class="player-head"></div>
+        <div class="player-body"></div>
+        <div class="text-[10px] text-white font-bold mt-1">KAMU</div>
+    </div>
+
+    <!-- Obstacles Container -->
+    <div id="obstacles-root"></div>
+
+    <!-- Controls -->
+    <div class="absolute bottom-8 left-0 right-0 z-50 flex justify-around px-4">
+        <button onclick="handleAction('jump')" class="action-btn bg-blue-600 hover:bg-blue-500 p-4 rounded-full shadow-lg border-b-4 border-blue-800">
+            <span class="text-2xl">UP</span>
+            <div class="text-[10px] font-bold">LOMPAT</div>
+        </button>
+        <button onclick="handleAction('slide')" class="action-btn bg-amber-600 hover:bg-amber-500 p-4 rounded-full shadow-lg border-b-4 border-amber-800">
+            <span class="text-2xl">DN</span>
+            <div class="text-[10px] font-bold">MERUNDUK</div>
+        </button>
+    </div>
+
+    <!-- Start Screen -->
+    <div id="start-screen" class="overlay">
+        <h1 class="pixel-font text-2xl text-yellow-400 mb-4 leading-relaxed">PETUALANGAN HUTAN:<br>KEJARAN MISTERIUS</h1>
+        <p class="mb-8 text-sm opacity-80">Sosok misterius mengikutimu. Berlari sejauh mungkin, hindari rintangan, dan jangan tertangkap!</p>
+        <button onclick="startGame()" class="bg-green-600 hover:bg-green-500 px-8 py-4 rounded-lg pixel-font text-white border-b-4 border-green-800 transition-all">
+            MULAI BERLARI
+        </button>
+        <p class="mt-6 text-[10px] uppercase tracking-widest opacity-50">Gunakan tombol atau Panah Atas/Bawah</p>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="game-over-screen" class="overlay hidden">
+        <h1 class="pixel-font text-3xl text-red-500 mb-2">TERTANGKAP!</h1>
+        <div class="bg-white/10 p-6 rounded-xl mb-6 w-full max-w-xs">
+            <p class="text-gray-400 text-xs mb-1">SKOR AKHIR</p>
+            <p id="final-score" class="pixel-font text-2xl text-yellow-400 mb-4">0</p>
+            <p class="text-gray-400 text-xs mb-1">LEVEL DICAPAI</p>
+            <p id="final-level" class="pixel-font text-xl">1</p>
+        </div>
+        <button onclick="location.reload()" class="bg-blue-600 hover:bg-blue-500 px-8 py-4 rounded-lg pixel-font text-white border-b-4 border-blue-800 transition-all">
+            MAIN LAGI
+        </button>
+    </div>
+</div>
+
+<script>
+    // Game State
+    const state = {
+        running: false,
+        score: 0,
+        lives: 3,
+        level: 1,
+        distance: 0,
+        speed: 5,
+        enemyPos: -80,
+        isJumping: false,
+        isSliding: false,
+        obstacles: [],
+        lastObstacleTime: 0
+    };
+
+    // Elements
+    const playerEl = document.getElementById('player');
+    const enemyEl = document.getElementById('enemy');
+    const scoreVal = document.getElementById('score-val');
+    const livesVal = document.getElementById('lives-val');
+    const levelVal = document.getElementById('level-val');
+    const distFill = document.getElementById('distance-fill');
+    const obstaclesRoot = document.getElementById('obstacles-root');
+    const feedbackOverlay = document.getElementById('feedback-overlay');
+
+    // Initialization
+    function startGame() {
+        document.getElementById('start-screen').classList.add('hidden');
+        state.running = true;
+        gameLoop();
+        spawnObstacle();
+    }
+
+    // Logic Loop
+    function gameLoop() {
+        if (!state.running) return;
+
+        // Move Background
+        state.distance += state.speed * 0.1;
+        updateUI();
+
+        // Leveling logic
+        if (state.distance > state.level * 100) {
+            state.level++;
+            state.speed += 1.5;
+            showFeedback('green');
+        }
+
+        // Enemy Catch-up Logic
+        // Enemy slowly approaches if we aren't "perfect"
+        if (state.enemyPos < 20) {
+            state.enemyPos += 0.05;
+        }
+        enemyEl.style.left = state.enemyPos + 'px';
+
+        // Update Obstacles
+        moveObstacles();
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    function updateUI() {
+        scoreVal.innerText = Math.floor(state.distance);
+        levelVal.innerText = state.level;
+        distFill.style.width = (state.distance % 100) + '%';
+        
+        let hearts = "";
+        for(let i=0; i<3; i++) hearts += i < state.lives ? "❤️" : "🖤";
+        livesVal.innerText = hearts;
+    }
+
+    // Input Handling
+    function handleAction(type) {
+        if (!state.running) return;
+
+        if (type === 'jump' && !state.isJumping) {
+            state.isJumping = true;
+            playerEl.classList.add('jumping');
+            setTimeout(() => {
+                playerEl.classList.remove('jumping');
+                state.isJumping = false;
+            }, 600);
+        } else if (type === 'slide' && !state.isSliding) {
+            state.isSliding = true;
+            playerEl.style.transform = 'scaleY(0.5) translateY(40px)';
+            setTimeout(() => {
+                playerEl.style.transform = 'scaleY(1) translateY(0)';
+                state.isSliding = false;
+            }, 600);
+        }
+    }
+
+    window.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowUp') handleAction('jump');
+        if (e.key === 'ArrowDown') handleAction('slide');
+    });
+
+    // Obstacle Management
+    function spawnObstacle() {
+        if (!state.running) return;
+
+        const types = ['rock', 'branch'];
+        const type = types[Math.floor(Math.random() * types.length)];
+        
+        const obs = document.createElement('div');
+        obs.className = 'obstacle';
+        obs.style.right = '-60px';
+        
+        if (type === 'rock') {
+            obs.innerHTML = '<span class="text-4xl">🪨</span>';
+            obs.dataset.need = 'jump';
+        } else {
+            obs.style.bottom = '230px';
+            obs.innerHTML = '<span class="text-4xl">🪵</span>';
+            obs.dataset.need = 'slide';
+        }
+
+        obstaclesRoot.appendChild(obs);
+        state.obstacles.push({
+            el: obs,
+            pos: -60,
+            type: type,
+            passed: false
+        });
+
+        const nextSpawn = Math.max(800, 2000 - (state.level * 100));
+        setTimeout(spawnObstacle, nextSpawn + Math.random() * 1000);
+    }
+
+    function moveObstacles() {
+        for (let i = state.obstacles.length - 1; i >= 0; i--) {
+            const obs = state.obstacles[i];
+            obs.pos += state.speed;
+            obs.el.style.right = obs.pos + 'px';
+
+            // Collision Detection
+            const obsRect = obs.el.getBoundingClientRect();
+            const playerRect = playerEl.getBoundingClientRect();
+
+            // Check overlap
+            if (
+                obsRect.left < playerRect.right &&
+                obsRect.right > playerRect.left &&
+                obsRect.top < playerRect.bottom &&
+                obsRect.bottom > playerRect.top
+            ) {
+                handleHit(i);
+            }
+
+            // Remove off-screen
+            if (obs.pos > window.innerWidth + 100) {
+                obs.el.remove();
+                state.obstacles.splice(i, 1);
+            }
+        }
+    }
+
+    function handleHit(index) {
+        const obs = state.obstacles[index];
+        if (obs.hit) return;
+        obs.hit = true;
+
+        state.lives--;
+        state.enemyPos += 30; // Enemy gets closer
+        showFeedback('red');
+        
+        if (state.lives <= 0) {
+            gameOver();
+        }
+
+        // Visual bounce
+        playerEl.classList.add('shaking');
+        setTimeout(() => playerEl.classList.remove('shaking'), 500);
+    }
+
+    function showFeedback(color) {
+        const cls = color === 'red' ? 'flash-red' : 'flash-green';
+        feedbackOverlay.classList.add(cls);
+        setTimeout(() => feedbackOverlay.classList.remove(cls), 300);
+    }
+
+    function gameOver() {
+        state.running = false;
+        document.getElementById('final-score').innerText = Math.floor(state.distance);
+        document.getElementById('final-level').innerText = state.level;
+        document.getElementById('game-over-screen').classList.remove('hidden');
+    }
+
+</script>
+</body>
+</html>
